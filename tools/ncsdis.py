@@ -1,15 +1,18 @@
 """Disassembles a compiled NWScript (.ncs, "NCS V1.0") from The Witcher EE.
 
 Usage: python -I tools\\ncsdis.py <file.ncs> [nwscriptdefn.nss]
+(without the second argument it reads %WITCHER_DIR%\\System\\Scripts\\nwscriptdefn.nss)
 
 Engine calls (ACTION) are named from the game's System\\Scripts\\nwscriptdefn.nss: the routine number
 is the index of the function prototype in that file (RunClientLua = 0x2D2 is a known check).
 """
+import os
 import re
 import struct
 import sys
 
-DEFAULT_DEFN = r"D:\SteamLibrary\steamapps\common\The Witcher Enhanced Edition\System\Scripts\nwscriptdefn.nss"
+# Without a second argument: the game folder in WITCHER_DIR (the same variable tools\install.ps1 uses).
+DEFAULT_DEFN = os.path.join(os.environ.get("WITCHER_DIR", ""), "System", "Scripts", "nwscriptdefn.nss")
 
 OPS = {
     0x01: "CPDOWNSP", 0x02: "RSADD", 0x03: "CPTOPSP", 0x04: "CONST", 0x05: "ACTION", 0x06: "LOGAND",

@@ -17,5 +17,9 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
-# Local notes
+# Personal notes: plans, status, handoffs, Nexus drafts (see AGENTS.md, Rules)
 docs/local/
+docs/plans/
+
+# Claude Code: local permission overrides
+.claude/settings.local.json

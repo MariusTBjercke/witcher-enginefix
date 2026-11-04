@@ -2,9 +2,26 @@
 
 Notes for agents and maintainers. User docs are in `README.md`, one page per fix in `docs/fixes/`, open leads in `docs/research.md`.
 
-**Start here:** if `docs/local/handoff.md` exists (git-ignored, local only), read it first: it is the latest session handoff. If the sibling folder `..\witcher-crash-lab` exists, this is the owner's machine. Read its `AGENTS.md` and `notes/status.md` first: they hold the current state (what is installed in the game, what is waiting for an in-game test, the game path) and the crash/profiling workflow. Keep personal and machine-specific notes there, not in this repo. When a lab finding becomes a fix, document it here in `docs/fixes/` and update `docs/research.md`.
+Sibling project with the same architecture: [witcher2-enginefix](https://github.com/MariusTBjercke/witcher2-enginefix) (The Witcher 2).
 
-**Working with the owner:** they play while you investigate. Installing needs the game closed (the DLL is locked), so build and harness-test first, then ask them to close the game. Effects that need gameplay (a crash, a stutter, a menu) are verified from the logs after they report back.
+## Reading order for a fresh session
+
+1. This file.
+2. If the sibling folder `..\witcher-crash-lab` exists, this is the owner's machine: its `AGENTS.md` and `notes/status.md` hold the current state (what is installed in the game, what is waiting for an in-game test, the game path) and the crash/profiling workflow. Keep personal and machine-specific notes there, not in this repo. When a lab finding becomes a fix, document it here in `docs/fixes/` and update `docs/research.md`.
+3. If it exists (git-ignored, local only): `docs/local/handoff.md`, the last written session handoff. The crash lab's status is newer when they disagree.
+4. `docs/fixes/README.md`, then the entry for the area you touch. Mapped addresses are in `docs/addresses.md`, open leads in `docs/research.md`.
+
+## Working with the owner
+
+They play while you investigate. Installing needs the game closed (the DLL is locked), so build and harness-test first, then ask them to close the game. Effects that need gameplay (a crash, a stutter, a menu) are verified from the logs after they report back.
+
+## Rules
+
+- Never modify `witcher.exe` on disk. Analysis uses a Steamless-unpacked **copy**; game binaries and game data are never committed.
+- **No code patches into the running game from ad-hoc scripts** (PowerShell, cdb). Reading memory and flipping engine debug flags (data, verified first) is fine. A probe that changes code goes into the DLL as a `[debug]` option and is harness-tested. Once a PowerShell probe named a helper `Rd`, which is the built-in alias of `Remove-Item` and wins over functions; the byte check failed without stopping the script, a broken jump went in, and the game crashed with the combat lock under investigation. In throwaway PowerShell set `$ErrorActionPreference = 'Stop'` and avoid short function names (`rd`, `rm`, `cp`, `sc`, `gc`...). cdb cannot attach while the crash lab's ProcDump is attached.
+- Keep machine paths and Steam IDs out of tracked files (`<game>`, `WITCHER_DIR`, `%USERPROFILE%`); `tools/check-repo.ps1` checks it.
+- **Personal notes stay out of git.** Plans, status, handoffs, Nexus drafts and replies to players go in `docs/local/` or `docs/plans/` (both git-ignored) or in the crash lab, and tracked files must not depend on them. Findings others can use go to `docs/fixes/` or `docs/research.md`.
+- Publishing (push of a release, tag, GitHub release, Nexus) is the owner's call: ask first.
 
 ## Project at a glance
 
@@ -25,6 +42,9 @@ An in-memory engine fix for The Witcher: Enhanced Edition 1.5 (Aurora/Odyssey-de
 | `tools/ncsdis.py` | NCS disassembler; engine routines named from `System\Scripts\nwscriptdefn.nss` (routine = prototype index) |
 | `tools/check_texts.py` | Checks the translations (`TEXTS` in `enginefix_hook.lua`) against each language's `.tlk` (the game fonts may only hold the characters the game uses): `python -I tools\check_texts.py <game folder>` |
 | `tools/build_ef_ncs.py` | Hand-assembles `mod/Data/Override/EngineFix/ef_q3043_door.ncs` and `ef_lootall.ncs` from the programs in the script (`--check` verifies) |
+| `tools/address-table.py` | Writes `docs/addresses.md` from the address `#define`s in `src/enginefix.c` (`--check` verifies) |
+| `tools/check-repo.ps1` | The checks a CI would run (no CI here): skill copies, versions, address table, fixes index, shipped ini, `.ncs`, shared loader, tracked files. `-Game <game>` (or `WITCHER_DIR`) adds the translation check, `-Build` runs `build.bat` |
+| `tools/sync-agent-skills.ps1` | Copies `.agents/skills` to `.claude/skills` (`-Check` reports drift) |
 
 ## Patch driver rules
 
@@ -45,8 +65,8 @@ An in-memory engine fix for The Witcher: Enhanced Edition 1.5 (Aurora/Odyssey-de
 ## Release
 
 1. Bump `## x.y.z` in `CHANGELOG.md` and `ENGINEFIX_VERSION` in `src/enginefix.c`.
-2. `powershell -ExecutionPolicy Bypass -File tools\package-release.ps1` (builds, then zips to `dist/`).
-3. Tag `vx.y.z`, `gh release create` with the zip and notes in the style of the owner's other Witcher mods. Ask the owner before publishing.
+2. `powershell -ExecutionPolicy Bypass -File tools\check-repo.ps1`, then `powershell -ExecutionPolicy Bypass -File tools\package-release.ps1` (builds, then zips to `dist/`).
+3. Tag `vx.y.z`, `gh release create` with the zip and notes in the style of the owner's other Witcher mods. Ask the owner before publishing. Details in `docs/conventions.md` and the `w1-release` skill.
 
 ## Lua side
 
@@ -82,3 +102,27 @@ The owner's Ghidra project `test` has `/witcher1/witcher.exe.unpacked.exe` (Stea
 - Executables built in the temp folder run from PowerShell (`& path`), not reliably through `cmd /c`.
 - The Edit tool turns `\uXXXX` in new text into the character itself. For the `\u` escapes in `src/enginefix.c` (MSVC reads a file without BOM in the ANSI code page), write them with a script and check the file stays ASCII.
 - `vcvars*.bat` may change the working directory; `cd /d %~dp0` after calling it.
+
+## Specialist passes
+
+Project skills live in `.agents/skills/` (read by Codex and other harnesses) and as identical copies in `.claude/skills/` (read by Claude Code). Load the one that matches the work before starting it; when delegating, name the skill in the subagent's prompt. Each skill ends with a ready delegation prompt.
+
+| Skill | Load it when |
+| --- | --- |
+| `w1-game-re` | finding or proving something inside `witcher.exe` or the game's scripts, or measuring where time goes |
+| `w1-dll-patch` | adding or changing a patch, hook, ini switch or diagnostic in `src/enginefix.c`, and harness-testing it |
+| `w1-lua-script` | changing `enginefix_hook.lua`, the shared loader, the texts or the `ef_*.ncs` scripts |
+| `w1-runtime-test` | installing a build, asking the owner for an in-game test, reading the logs, a dump or a profile |
+| `w1-review` | a change looks finished, before commit or release |
+| `w1-release` | preparing a version, the zip, GitHub and Nexus |
+| `w1-skill-set` | deciding where new knowledge goes, or changing these skills and agents |
+
+Claude Code also has subagents in `.claude/agents/` that preload those skills: `w1-re-analyst` (read-only reverse engineering and profiling, keeps Ghidra and profiler output out of the conversation) and `w1-reviewer`. They are read when a session starts.
+
+- Edit skills in `.agents/skills/` only, then run `tools\sync-agent-skills.ps1` (`-Check` reports drift and exits 1).
+- A skill routes and reminds; facts belong in `docs/` and rules in this file. `w1-skill-set` decides where something new goes.
+- Subagents report; they do not commit.
+
+## Conventions
+
+See `docs/conventions.md` (commit style, versioning, releases, language).
